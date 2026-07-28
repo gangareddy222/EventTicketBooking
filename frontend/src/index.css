@@ -1,0 +1,46 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+body {
+  @apply bg-bg-deep text-cream font-body;
+}
+
+h1, h2, h3 {
+  font-family: 'Bebas Neue', sans-serif;
+  letter-spacing: 0.02em;
+}
+
+.font-display {
+  font-family: 'Bebas Neue', sans-serif;
+  letter-spacing: 0.02em;
+}
+
+.ticket-stub {
+  position: relative;
+  background: theme('colors.surface');
+  border-radius: 12px;
+}
+
+.ticket-stub::before,
+.ticket-stub::after {
+  content: '';
+  position: absolute;
+  width: 20px;
+  height: 20px;
+  background: theme('colors.bg-deep');
+  border-radius: 50%;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.ticket-stub::before { left: -10px; }
+.ticket-stub::after { right: -10px; }
+
+.ticket-perforation {
+  border-left: 2px dashed theme('colors.surface-light');
+}
+
+.coral-glow {
+  text-shadow: 0 0 16px rgba(255, 107, 74, 0.4);
+}

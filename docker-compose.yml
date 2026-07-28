@@ -1,0 +1,168 @@
+services:
+  postgres:
+    image: postgres:16
+    container_name: eventticket-postgres
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: identity_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - eventticket-network
+
+  redis:
+    image: redis:7-alpine
+    container_name: eventticket-redis
+    ports:
+      - "6379:6379"
+    networks:
+      - eventticket-network
+
+  rabbitmq:
+    image: rabbitmq:3-management
+    container_name: eventticket-rabbitmq
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    environment:
+      RABBITMQ_DEFAULT_USER: guest
+      RABBITMQ_DEFAULT_PASS: guest
+    networks:
+      - eventticket-network
+
+  identity-service:
+    build:
+      context: .
+      dockerfile: src/Services/Identity/Identity.Api/Dockerfile
+    container_name: identity-service
+    ports:
+      - "5290:8080"
+    environment:
+      - ConnectionStrings__DefaultConnection=Host=postgres;Port=5432;Database=identity_db;Username=postgres;Password=postgres
+      - Jwt__Key=THIS_IS_A_DEV_ONLY_SECRET_KEY_CHANGE_IN_PROD_1234567890
+      - Jwt__Issuer=EventTicketBooking
+      - Jwt__Audience=EventTicketBookingUsers
+    depends_on:
+      - postgres
+    networks:
+      - eventticket-network
+
+  catalog-service:
+    build:
+      context: .
+      dockerfile: src/Services/Catalog/Catalog.Api/Dockerfile
+    container_name: catalog-service
+    ports:
+      - "5008:8080"
+    environment:
+      - ConnectionStrings__DefaultConnection=Host=postgres;Port=5432;Database=catalog_db;Username=postgres;Password=postgres
+      - ConnectionStrings__Redis=redis:6379
+      - Jwt__Key=THIS_IS_A_DEV_ONLY_SECRET_KEY_CHANGE_IN_PROD_1234567890
+      - Jwt__Issuer=EventTicketBooking
+      - Jwt__Audience=EventTicketBookingUsers
+    depends_on:
+      - postgres
+      - redis
+    networks:
+      - eventticket-network
+
+  booking-service:
+    build:
+      context: .
+      dockerfile: src/Services/Booking/Booking.Api/Dockerfile
+    container_name: booking-service
+    ports:
+      - "5191:8080"
+    environment:
+      - ConnectionStrings__DefaultConnection=Host=postgres;Port=5432;Database=booking_db;Username=postgres;Password=postgres
+      - ConnectionStrings__Redis=redis:6379
+      - Jwt__Key=THIS_IS_A_DEV_ONLY_SECRET_KEY_CHANGE_IN_PROD_1234567890
+      - Jwt__Issuer=EventTicketBooking
+      - Jwt__Audience=EventTicketBookingUsers
+      - CatalogService__BaseUrl=http://catalog-service:8080
+      - RabbitMQ__Host=rabbitmq
+      - RabbitMQ__Username=guest
+      - RabbitMQ__Password=guest
+    depends_on:
+      - postgres
+      - redis
+      - rabbitmq
+      - catalog-service
+    networks:
+      - eventticket-network
+
+  payment-service:
+    build:
+      context: .
+      dockerfile: src/Services/Payment/Payment.Api/Dockerfile
+    container_name: payment-service
+    ports:
+      - "5200:8080"
+    environment:
+      - ConnectionStrings__DefaultConnection=Host=postgres;Port=5432;Database=payment_db;Username=postgres;Password=postgres
+      - RabbitMQ__Host=rabbitmq
+      - RabbitMQ__Username=guest
+      - RabbitMQ__Password=guest
+    depends_on:
+      - postgres
+      - rabbitmq
+    networks:
+      - eventticket-network
+
+  notification-service:
+    build:
+      context: .
+      dockerfile: src/Services/Notification/Notification.Api/Dockerfile
+    container_name: notification-service
+    ports:
+      - "5135:8080"
+    environment:
+      - ConnectionStrings__DefaultConnection=Host=postgres;Port=5432;Database=notification_db;Username=postgres;Password=postgres
+      - RabbitMQ__Host=rabbitmq
+      - RabbitMQ__Username=guest
+      - RabbitMQ__Password=guest
+    depends_on:
+      - postgres
+      - rabbitmq
+    networks:
+      - eventticket-network
+
+  api-gateway:
+    build:
+      context: .
+      dockerfile: src/Gateway/ApiGateway/Dockerfile
+    container_name: api-gateway
+    ports:
+      - "5299:8080"
+    environment:
+      - ReverseProxy__Clusters__identity-cluster__Destinations__identity-destination__Address=http://identity-service:8080/
+      - ReverseProxy__Clusters__catalog-cluster__Destinations__catalog-destination__Address=http://catalog-service:8080/
+      - ReverseProxy__Clusters__booking-cluster__Destinations__booking-destination__Address=http://booking-service:8080/
+    depends_on:
+      - identity-service
+      - catalog-service
+      - booking-service
+    networks:
+      - eventticket-network
+  
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: frontend
+    ports:
+      - "5173:80"
+    depends_on:
+      - api-gateway
+    networks:
+      - eventticket-network
+
+volumes:
+  postgres_data:
+
+networks:
+  eventticket-network:
+    driver: bridge
